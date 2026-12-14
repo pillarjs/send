@@ -40,6 +40,13 @@ var resolve = path.resolve
 var sep = path.sep
 
 /**
+ * Regular expression for identifying an asctime HTTP date.
+ * @private
+ */
+
+var ASCTIME_DATE_REGEXP = /^(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?: ?\d|\d{2}) \d{2}:\d{2}:\d{2} \d{4}$/i
+
+/**
  * Regular expression for identifying a bytes Range header.
  * @private
  */
@@ -936,7 +943,16 @@ function normalizeList (val, name) {
  */
 
 function parseHttpDate (date) {
-  var timestamp = date && Date.parse(date)
+  var value = date
+
+  if (typeof value === 'string') {
+    var trimmed = value.trim()
+    if (ASCTIME_DATE_REGEXP.test(trimmed)) {
+      value = trimmed + ' GMT'
+    }
+  }
+
+  var timestamp = value && Date.parse(value)
 
   return typeof timestamp === 'number'
     ? timestamp
