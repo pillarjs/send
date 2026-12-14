@@ -224,25 +224,46 @@ SendStream.prototype.isConditionalGET = function isConditionalGET () {
 SendStream.prototype.isPreconditionFailure = function isPreconditionFailure () {
   var req = this.req
   var res = this.res
+  var method = req.method
+
+  // preconditions do not apply to methods that do not select a representation
+  if (method === 'OPTIONS' || method === 'TRACE' || method === 'CONNECT') {
+    return false
+  }
+
+  // preconditions only apply when the response would be 2xx or 412
+  var statusCode = res.statusCode
+  if (!((statusCode >= 200 && statusCode < 300) || statusCode === 412)) {
+    return false
+  }
+
+  var etag = res.getHeader('ETag')
 
   // if-match
   var match = req.headers['if-match']
   if (match) {
-    if (match === '*') {
-      return false
+    if (match !== '*' && (!etag || !parseTokenList(match).some(function (tag) {
+      return tag === etag || tag === 'W/' + etag || 'W/' + tag === etag
+    }))) {
+      return true
     }
-
-    var etag = res.getHeader('ETag')
-    return !etag || parseTokenList(match).every(function (match) {
-      return match !== etag && match !== 'W/' + etag && 'W/' + match !== etag
-    })
+  } else {
+    // if-unmodified-since
+    var unmodifiedSince = parseHttpDate(req.headers['if-unmodified-since'])
+    if (!isNaN(unmodifiedSince)) {
+      var lastModified = parseHttpDate(res.getHeader('Last-Modified'))
+      if (!isNaN(lastModified) && lastModified > unmodifiedSince) {
+        return true
+      }
+    }
   }
 
-  // if-unmodified-since
-  var unmodifiedSince = parseHttpDate(req.headers['if-unmodified-since'])
-  if (!isNaN(unmodifiedSince)) {
-    var lastModified = parseHttpDate(res.getHeader('Last-Modified'))
-    return isNaN(lastModified) || lastModified > unmodifiedSince
+  // if-none-match on methods other than GET or HEAD
+  var noneMatch = req.headers['if-none-match']
+  if (noneMatch && method !== 'GET' && method !== 'HEAD') {
+    return parseTokenList(noneMatch).some(function (tag) {
+      return tag === '*' || Boolean(etag && (tag === etag || tag === 'W/' + etag || 'W/' + tag === etag))
+    })
   }
 
   return false
@@ -332,6 +353,11 @@ SendStream.prototype.onStatError = function onStatError (error) {
  */
 
 SendStream.prototype.isFresh = function isFresh () {
+  var method = this.req.method
+  if (method !== 'GET' && method !== 'HEAD') {
+    return false
+  }
+
   return fresh(this.req.headers, {
     etag: this.res.getHeader('ETag'),
     'last-modified': this.res.getHeader('Last-Modified')
@@ -535,7 +561,7 @@ SendStream.prototype.send = function send (path, stat) {
   }
 
   // Range support
-  if (this._acceptRanges && BYTES_RANGE_REGEXP.test(ranges)) {
+  if (this._acceptRanges && req.method === 'GET' && BYTES_RANGE_REGEXP.test(ranges)) {
     // parse
     ranges = parseRange(len, ranges, {
       combine: true
