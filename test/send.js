@@ -590,6 +590,61 @@ describe('send(file).pipe(res)', function () {
           .set('If-Unmodified-Since', 'foo')
           .expect(200, done)
       })
+
+      describe('with asctime date', function () {
+        var origTz
+
+        beforeEach(function () {
+          origTz = process.env.TZ
+        })
+
+        afterEach(function () {
+          if (origTz === undefined) {
+            delete process.env.TZ
+          } else {
+            process.env.TZ = origTz
+          }
+        })
+
+        it('should parse asctime date as GMT when TZ is west of UTC', function (done) {
+          process.env.TZ = 'America/Los_Angeles'
+
+          var server = createServer({ root: fixtures, lastModified: false }, function (req, res) {
+            res.setHeader('Last-Modified', 'Wed, 01 Jan 2020 00:00:00 GMT')
+          })
+
+          request(server)
+            .get('/name.txt')
+            .set('If-Unmodified-Since', 'Tue Dec 31 23:59:59 2019')
+            .expect(412, done)
+        })
+
+        it('should parse asctime date with space-padded day as GMT when TZ is east of UTC', function (done) {
+          process.env.TZ = 'Asia/Tokyo'
+
+          var server = createServer({ root: fixtures, lastModified: false }, function (req, res) {
+            res.setHeader('Last-Modified', 'Wed, 01 Jan 2020 00:00:00 GMT')
+          })
+
+          request(server)
+            .get('/name.txt')
+            .set('If-Unmodified-Since', 'Wed Jan  1 00:00:01 2020')
+            .expect(200, 'tobi', done)
+        })
+
+        it('should parse asctime date equal to Last-Modified as GMT', function (done) {
+          process.env.TZ = 'Asia/Tokyo'
+
+          var server = createServer({ root: fixtures, lastModified: false }, function (req, res) {
+            res.setHeader('Last-Modified', 'Sun, 06 Nov 1994 08:49:37 GMT')
+          })
+
+          request(server)
+            .get('/name.txt')
+            .set('If-Unmodified-Since', 'Sun Nov  6 08:49:37 1994')
+            .expect(200, 'tobi', done)
+        })
+      })
     })
   })
 
@@ -792,6 +847,50 @@ describe('send(file).pipe(res)', function () {
           .set('If-Range', 'foo')
           .set('Range', 'bytes=0-0')
           .expect(200, '123456789', done)
+      })
+
+      describe('with asctime date', function () {
+        var origTz
+
+        beforeEach(function () {
+          origTz = process.env.TZ
+        })
+
+        afterEach(function () {
+          if (origTz === undefined) {
+            delete process.env.TZ
+          } else {
+            process.env.TZ = origTz
+          }
+        })
+
+        it('should parse asctime date as GMT when modified changed', function (done) {
+          process.env.TZ = 'America/Los_Angeles'
+
+          var server = createServer({ root: fixtures, lastModified: false }, function (req, res) {
+            res.setHeader('Last-Modified', 'Wed, 01 Jan 2020 00:00:00 GMT')
+          })
+
+          request(server)
+            .get('/nums.txt')
+            .set('If-Range', 'Tue Dec 31 23:59:59 2019')
+            .set('Range', 'bytes=0-0')
+            .expect(200, '123456789', done)
+        })
+
+        it('should parse asctime date with space-padded day as GMT when modified unchanged', function (done) {
+          process.env.TZ = 'Asia/Tokyo'
+
+          var server = createServer({ root: fixtures, lastModified: false }, function (req, res) {
+            res.setHeader('Last-Modified', 'Wed, 01 Jan 2020 00:00:00 GMT')
+          })
+
+          request(server)
+            .get('/nums.txt')
+            .set('If-Range', 'Wed Jan  1 00:00:00 2020')
+            .set('Range', 'bytes=0-0')
+            .expect(206, '1', done)
+        })
       })
     })
   })
