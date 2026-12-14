@@ -501,6 +501,24 @@ describe('send(file).pipe(res)', function () {
               .expect(200, done)
           })
       })
+
+      it('should ignore If-Match on a method that does not select a representation', function (done) {
+        request(app)
+          .options('/name.txt')
+          .set('If-Match', '"zzz"')
+          .expect(200, done)
+      })
+
+      it('should ignore If-Match when the response is already an error', function (done) {
+        var server = createServer({ root: fixtures }, function (req, res) {
+          res.statusCode = 404
+        })
+
+        request(server)
+          .get('/name.txt')
+          .set('If-Match', '"zzz"')
+          .expect(404, done)
+      })
     })
 
     describe('where "If-Modified-Since" is set', function () {
@@ -529,6 +547,18 @@ describe('send(file).pipe(res)', function () {
               .expect(200, 'tobi', done)
           })
       })
+
+      it('should ignore If-Modified-Since on a method other than GET or HEAD', function (done) {
+        request(app)
+          .get('/name.txt')
+          .expect(200, function (err, res) {
+            if (err) return done(err)
+            request(app)
+              .post('/name.txt')
+              .set('If-Modified-Since', res.headers['last-modified'])
+              .expect(200, 'tobi', done)
+          })
+      })
     })
 
     describe('where "If-None-Match" is set', function () {
@@ -554,6 +584,32 @@ describe('send(file).pipe(res)', function () {
               .set('If-None-Match', '"123"')
               .expect(200, 'tobi', done)
           })
+      })
+
+      it('should respond with 412 when ETag matched on a method other than GET or HEAD', function (done) {
+        request(app)
+          .get('/name.txt')
+          .expect(200, function (err, res) {
+            if (err) return done(err)
+            request(app)
+              .post('/name.txt')
+              .set('If-None-Match', res.headers.etag)
+              .expect(412, done)
+          })
+      })
+
+      it('should respond with 412 when "*" on a method other than GET or HEAD and etag disabled', function (done) {
+        request(createServer({ etag: false, root: fixtures }))
+          .post('/name.txt')
+          .set('If-None-Match', '*')
+          .expect(412, done)
+      })
+
+      it('should ignore If-None-Match on a method that does not select a representation', function (done) {
+        request(app)
+          .options('/name.txt')
+          .set('If-None-Match', '*')
+          .expect(200, done)
       })
     })
 
@@ -590,6 +646,21 @@ describe('send(file).pipe(res)', function () {
           .set('If-Unmodified-Since', 'foo')
           .expect(200, done)
       })
+
+      it('should respond with 200 when no modification date is available', function (done) {
+        request(createServer({ lastModified: false, root: fixtures }))
+          .get('/name.txt')
+          .set('If-Unmodified-Since', new Date(0).toUTCString())
+          .expect(200, done)
+      })
+
+      it('should ignore If-Unmodified-Since when If-Match is present', function (done) {
+        request(app)
+          .get('/name.txt')
+          .set('If-Match', '*')
+          .set('If-Unmodified-Since', new Date(0).toUTCString())
+          .expect(200, done)
+      })
     })
   })
 
@@ -605,6 +676,13 @@ describe('send(file).pipe(res)', function () {
       request(app)
         .get('/nums.txt')
         .set('Range', 'items=0-4')
+        .expect(200, '123456789', done)
+    })
+
+    it('should ignore Range on a method other than GET', function (done) {
+      request(app)
+        .post('/nums.txt')
+        .set('Range', 'bytes=0-4')
         .expect(200, '123456789', done)
     })
 
