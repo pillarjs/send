@@ -944,7 +944,8 @@ function parseHttpDate (date) {
 }
 
 /**
- * Parse a HTTP token list.
+ * Parse a HTTP token list, keeping commas that are inside a quoted string
+ * (such as an entity-tag) as part of the token.
  *
  * @param {string} str
  * @private
@@ -953,6 +954,7 @@ function parseHttpDate (date) {
 function parseTokenList (str) {
   var end = 0
   var list = []
+  var quoted = false
   var start = 0
 
   // gather tokens
@@ -963,7 +965,15 @@ function parseTokenList (str) {
           start = end = i + 1
         }
         break
+      case 0x22: /* " */
+        quoted = !quoted
+        end = i + 1
+        break
       case 0x2c: /* , */
+        if (quoted) {
+          end = i + 1
+          break
+        }
         if (start !== end) {
           list.push(str.substring(start, end))
         }

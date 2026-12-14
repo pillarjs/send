@@ -501,6 +501,33 @@ describe('send(file).pipe(res)', function () {
               .expect(200, done)
           })
       })
+
+      it('should respond with 200 when ETag contains a comma and matched', function (done) {
+        request(createServer({ root: fixtures }, function (req, res) {
+          res.setHeader('ETag', '"s,1"')
+        }))
+          .get('/name.txt')
+          .set('If-Match', '"s,1"')
+          .expect(200, done)
+      })
+
+      it('should respond with 200 when weak ETag contains a comma and matched', function (done) {
+        request(createServer({ root: fixtures }, function (req, res) {
+          res.setHeader('ETag', '"a,b,c"')
+        }))
+          .get('/name.txt')
+          .set('If-Match', '"x", W/"a,b,c" , "y"')
+          .expect(200, done)
+      })
+
+      it('should respond with 412 when only part of a comma ETag is listed', function (done) {
+        request(createServer({ root: fixtures }, function (req, res) {
+          res.setHeader('ETag', '"s,1"')
+        }))
+          .get('/name.txt')
+          .set('If-Match', '"s", "1"')
+          .expect(412, done)
+      })
     })
 
     describe('where "If-Modified-Since" is set', function () {
