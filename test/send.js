@@ -608,6 +608,14 @@ describe('send(file).pipe(res)', function () {
         .expect(200, '123456789', done)
     })
 
+    it('should match the range unit case-insensitively', function (done) {
+      request(app)
+        .get('/nums.txt')
+        .set('Range', 'BYTES=0-4')
+        .expect('Content-Range', 'bytes 0-4/9')
+        .expect(206, '12345', done)
+    })
+
     it('should be inclusive', function (done) {
       request(app)
         .get('/nums.txt')
