@@ -44,7 +44,7 @@ var sep = path.sep
  * @private
  */
 
-var BYTES_RANGE_REGEXP = /^ *bytes=/
+var BYTES_RANGE_REGEXP = /^ *bytes=/i
 
 /**
  * Maximum value allowed for the max age.
