@@ -501,6 +501,44 @@ describe('send(file).pipe(res)', function () {
               .expect(200, done)
           })
       })
+
+      it('should respond with 200 when the ETag contains a comma and If-Match echoes it', function (done) {
+        var server = http.createServer(function (req, res) {
+          send(req, req.url, { root: fixtures, etag: false, lastModified: false })
+            .on('headers', function (res) {
+              res.setHeader('ETag', '"s,1"')
+            })
+            .on('error', function (err) {
+              res.statusCode = err.status
+              res.end(http.STATUS_CODES[err.status])
+            })
+            .pipe(res)
+        })
+
+        request(server)
+          .get('/name.txt')
+          .set('If-Match', '"s,1"')
+          .expect(200, done)
+      })
+
+      it('should respond with 200 when a list contains an ETag with a comma', function (done) {
+        var server = http.createServer(function (req, res) {
+          send(req, req.url, { root: fixtures, etag: false, lastModified: false })
+            .on('headers', function (res) {
+              res.setHeader('ETag', '"s,1"')
+            })
+            .on('error', function (err) {
+              res.statusCode = err.status
+              res.end(http.STATUS_CODES[err.status])
+            })
+            .pipe(res)
+        })
+
+        request(server)
+          .get('/name.txt')
+          .set('If-Match', '"x", "s,1"')
+          .expect(200, done)
+      })
     })
 
     describe('where "If-Modified-Since" is set', function () {

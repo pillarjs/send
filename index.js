@@ -952,6 +952,7 @@ function parseHttpDate (date) {
 
 function parseTokenList (str) {
   var end = 0
+  var inQuotes = false
   var list = []
   var start = 0
 
@@ -959,15 +960,21 @@ function parseTokenList (str) {
   for (var i = 0, len = str.length; i < len; i++) {
     switch (str.charCodeAt(i)) {
       case 0x20: /*   */
-        if (start === end) {
+        if (!inQuotes && start === end) {
           start = end = i + 1
         }
         break
+      case 0x22: /* " */
+        inQuotes = !inQuotes
+        end = i + 1
+        break
       case 0x2c: /* , */
-        if (start !== end) {
-          list.push(str.substring(start, end))
+        if (!inQuotes) {
+          if (start !== end) {
+            list.push(str.substring(start, end))
+          }
+          start = end = i + 1
         }
-        start = end = i + 1
         break
       default:
         end = i + 1
