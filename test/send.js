@@ -693,6 +693,43 @@ describe('send(file).pipe(res)', function () {
         .expect(206, '1', done)
     })
 
+    it('should ignore Range when the status is already an error', function (done) {
+      var server = createServer({ root: fixtures }, function (req, res) {
+        res.statusCode = 404
+      })
+
+      request(server)
+        .get('/nums.txt')
+        .set('Range', 'bytes=0-1')
+        .expect(shouldNotHaveHeader('Content-Range'))
+        .expect(404, '123456789', function (err) {
+          if (err) return done(err)
+          request(server)
+            .get('/nums.txt')
+            .set('Range', 'bytes=50-60')
+            .expect(404, '123456789', function (err) {
+              if (err) return done(err)
+              request(server)
+                .get('/nums.txt')
+                .set('If-Match', '"x"')
+                .set('Range', 'bytes=0-1')
+                .expect(404, '123456789', done)
+            })
+        })
+    })
+
+    it('should support Range when the status is already 206', function (done) {
+      var server = createServer({ root: fixtures }, function (req, res) {
+        res.statusCode = 206
+      })
+
+      request(server)
+        .get('/nums.txt')
+        .set('Range', 'bytes=0-1')
+        .expect('Content-Range', 'bytes 0-1/9')
+        .expect(206, '12', done)
+    })
+
     it('should set Content-Range', function (done) {
       request(app)
         .get('/nums.txt')

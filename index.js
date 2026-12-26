@@ -561,7 +561,8 @@ SendStream.prototype.send = function send (path, stat) {
   }
 
   // Range support
-  if (this._acceptRanges && req.method === 'GET' && BYTES_RANGE_REGEXP.test(ranges)) {
+  var rangeStatus = res.statusCode === 200 || res.statusCode === 206
+  if (this._acceptRanges && req.method === 'GET' && rangeStatus && BYTES_RANGE_REGEXP.test(ranges)) {
     // parse
     ranges = parseRange(len, ranges, {
       combine: true
