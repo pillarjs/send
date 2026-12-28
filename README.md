@@ -122,8 +122,11 @@ The `SendStream` is an event emitter and will emit the following events:
 
   - `error` an error occurred `(err)`
   - `directory` a directory was requested `(res, path)`
-  - `file` a file was requested `(path, stat)`
-  - `headers` the headers are about to be set on a file `(res, path, stat)`
+  - `file` a file was requested `(path, stat)`; `stat` is from looking up
+    `path`, before the file is opened
+  - `headers` the headers are about to be set on a file `(res, path, stat)`;
+    `stat` describes the opened file that will be sent, which may differ
+    from the `file` event's if the file changed in between
   - `stream` file streaming has started `(stream)`
   - `end` streaming has completed
 

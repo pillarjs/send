@@ -169,6 +169,10 @@ SendStream.prototype.error = function error (status, err) {
   }
 
   var res = this.res
+
+  // response already ended or disconnected
+  if (onFinished.isFinished(res)) return
+
   var msg = statuses.message[status] || String(status)
   var doc = createHtmlDocument('Error', escapeHtml(msg))
 
@@ -488,10 +492,66 @@ SendStream.prototype.pipe = function pipe (res) {
  * Transfer `path`.
  *
  * @param {String} path
+ * @param {Object} [stat] unused, metadata from the lookup of `path`
  * @api public
  */
 
-SendStream.prototype.send = function send (path, stat) {
+SendStream.prototype.send = function send (path) {
+  var res = this.res
+  var self = this
+
+  if (res.headersSent) {
+    // impossible to send now
+    this.headersAlreadySent()
+    return
+  }
+
+  debug('open "%s"', path)
+  fs.open(path, 'r', function onopen (err, fd) {
+    if (err) {
+      // opening can be slow enough for something else to have responded
+      if (!res.headersSent) self.onStatError(err)
+      return
+    }
+
+    fs.fstat(fd, function onfstat (err, stat) {
+      var opts
+
+      try {
+        if (res.headersSent || onFinished.isFinished(res)) {
+          debug('response sent or disconnected while opening "%s"', path)
+        } else if (err || stat.isDirectory()) {
+          // a directory here was swapped in after the lookup
+          self.onStatError(err || createIsDirectoryError(path))
+        } else {
+          opts = self.prepareResponse(path, stat)
+        }
+      } finally {
+        // there is no body to read, or a listener threw
+        if (!opts) closeFd(fd)
+      }
+
+      if (opts) {
+        // stream() closes the file from here on, even if it throws
+        opts.fd = fd
+        self.stream(path, opts)
+      }
+    })
+  })
+}
+
+/**
+ * Prepare the response for `path`, setting the headers from the `stat` of the
+ * opened file.
+ *
+ * @param {String} path
+ * @param {Object} stat
+ * @return {Object} options to read the body with, or undefined if the response
+ *   is complete without one
+ * @api private
+ */
+
+SendStream.prototype.prepareResponse = function prepareResponse (path, stat) {
   var len = stat.size
   var options = this.options
   var opts = {}
@@ -499,12 +559,6 @@ SendStream.prototype.send = function send (path, stat) {
   var req = this.req
   var ranges = req.headers.range
   var offset = options.start || 0
-
-  if (res.headersSent) {
-    // impossible to send now
-    this.headersAlreadySent()
-    return
-  }
 
   debug('pipe "%s"', path)
 
@@ -555,9 +609,10 @@ SendStream.prototype.send = function send (path, stat) {
       res.setHeader('Content-Range', contentRange('bytes', len))
 
       // 416 Requested Range Not Satisfiable
-      return this.error(416, {
+      this.error(416, {
         headers: { 'Content-Range': res.getHeader('Content-Range') }
       })
+      return
     }
 
     // valid (syntactically invalid/multiple ranges are treated as a regular response)
@@ -592,7 +647,7 @@ SendStream.prototype.send = function send (path, stat) {
     return
   }
 
-  this.stream(path, opts)
+  return opts
 }
 
 /**
@@ -679,11 +734,37 @@ SendStream.prototype.sendIndex = function sendIndex (path) {
 SendStream.prototype.stream = function stream (path, options) {
   var self = this
   var res = this.res
+  var hasFd = typeof options.fd === 'number'
+  var stream
+
+  try {
+    stream = fs.createReadStream(path, options)
+  } catch (err) {
+    if (hasFd) closeFd(options.fd)
+    throw err
+  }
+
+  // streams only set this for files they open themselves
+  if (hasFd) stream.path = path
 
   // pipe
-  var stream = fs.createReadStream(path, options)
-  this.emit('stream', stream)
-  stream.pipe(res)
+  try {
+    this.emit('stream', stream)
+    stream.pipe(res)
+  } catch (err) {
+    // a listener threw
+    cleanup()
+    throw err
+  }
+
+  if (hasFd) {
+    // streams only emit these for files they open themselves
+    process.nextTick(function onopen () {
+      if (stream.destroyed) return
+      stream.emit('open', options.fd)
+      stream.emit('ready')
+    })
+  }
 
   // cleanup
   function cleanup () {
@@ -785,6 +866,19 @@ function clearHeaders (res) {
 }
 
 /**
+ * Close the file descriptor `fd`, ignoring any error.
+ *
+ * @param {number} fd
+ * @private
+ */
+
+function closeFd (fd) {
+  fs.close(fd, function onclose (err) {
+    if (err) debug('close error %s', err.message)
+  })
+}
+
+/**
  * Collapse all leading slashes into a single slash
  *
  * @param {string} str
@@ -868,6 +962,21 @@ function createHttpError (status, err) {
   return err instanceof Error
     ? createError(status, err, { expose: false })
     : createError(status, err)
+}
+
+/**
+ * Create the error for reading a directory as a file.
+ *
+ * @param {string} path
+ * @private
+ */
+
+function createIsDirectoryError (path) {
+  var err = new Error('EISDIR: illegal operation on a directory, read')
+  err.code = 'EISDIR'
+  err.syscall = 'read'
+  err.path = path
+  return err
 }
 
 /**
