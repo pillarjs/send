@@ -221,7 +221,7 @@ SendStream.prototype.isConditionalGET = function isConditionalGET () {
  * @private
  */
 
-SendStream.prototype.isPreconditionFailure = function isPreconditionFailure () {
+SendStream.prototype.isPreconditionFailure = function isPreconditionFailure (stat) {
   var req = this.req
   var res = this.res
 
@@ -242,6 +242,11 @@ SendStream.prototype.isPreconditionFailure = function isPreconditionFailure () {
   var unmodifiedSince = parseHttpDate(req.headers['if-unmodified-since'])
   if (!isNaN(unmodifiedSince)) {
     var lastModified = parseHttpDate(res.getHeader('Last-Modified'))
+    if (isNaN(lastModified) && stat) {
+      // the lastModified option only disables the header; the file's
+      // modification time is still known, at HTTP-date (second) precision
+      lastModified = Math.floor(stat.mtime.getTime() / 1000) * 1000
+    }
     return isNaN(lastModified) || lastModified > unmodifiedSince
   }
 
@@ -516,7 +521,7 @@ SendStream.prototype.send = function send (path, stat) {
 
   // conditional GET support
   if (this.isConditionalGET()) {
-    if (this.isPreconditionFailure()) {
+    if (this.isPreconditionFailure(stat)) {
       this.error(412)
       return
     }
