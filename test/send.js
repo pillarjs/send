@@ -933,6 +933,21 @@ describe('send(file, options)', function () {
         .expect(shouldNotHaveHeader('Last-Modified'))
         .expect(200, done)
     })
+
+    it('should still honor If-Unmodified-Since when last-modified is disabled', function (done) {
+      var date = new Date(Date.now() + 60000).toUTCString()
+      request(createServer({ lastModified: false, root: fixtures }))
+        .get('/name.txt')
+        .set('If-Unmodified-Since', date)
+        .expect(200, 'tobi', done)
+    })
+
+    it('should respond with 412 for a stale If-Unmodified-Since when last-modified is disabled', function (done) {
+      request(createServer({ lastModified: false, root: fixtures }))
+        .get('/name.txt')
+        .set('If-Unmodified-Since', 'Wed, 01 Jan 2020 00:00:00 GMT')
+        .expect(412, done)
+    })
   })
 
   describe('dotfiles', function () {
